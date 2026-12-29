@@ -1,4 +1,4 @@
-from database import connect
+from repositories.database import connect
 
     
 def create_relation():

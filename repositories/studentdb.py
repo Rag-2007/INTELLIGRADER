@@ -1,5 +1,5 @@
 import  psycopg2
-from database import connect
+from repositories.database import connect
     
 def create():
     conn = connect()
