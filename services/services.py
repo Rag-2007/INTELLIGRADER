@@ -7,9 +7,7 @@ import openai
 from googleapiclient.discovery import build
 from openai.error import RateLimitError, ServiceUnavailableError
 from pptx import Presentation
-import relation
-import studentdb
-import teacherdb
+from repositories import relation, studentdb, teacherdb
 
 MODEL_NAME = "openai/gpt-oss-20b"
 
