@@ -50,3 +50,32 @@ This is just the beginning. The architecture is continuously evolving to support
 
 ## Feedback & Contributions
 We are actively exploring new ways to enhance teaching and learning experiences through AI. If you have thoughts, suggestions, or feedback on how to push this project further, we would love to hear from you!
+
+## Run locally
+
+Install the dependencies and start the Streamlit app from the project directory:
+
+```bash
+pip install -r requirements.txt
+streamlit run app.py
+```
+
+Create `.streamlit/secrets.toml` in the project directory and add the credentials used by the app:
+
+```toml
+databaseurl = "your PostgreSQL connection string"
+openai_apikey1 = "your student features model API key"
+openai_apikey2 = "your teacher grading model API key"
+openai_apibase = "your model API base URL"
+youtube_apikey = "your YouTube Data API key"
+YOUTUBE_API_SERVICE_NAME = "youtube"
+YOUTUBE_API_VERSION = "v3"
+```
+
+## Code layout
+
+- `app.py` defines the Streamlit screens and session state.
+- `services.py` handles document extraction, model and YouTube calls, and coordinates account and result operations.
+- `database.py` opens the PostgreSQL connection used by the database modules.
+- `studentdb.py`, `teacherdb.py`, and `relation.py` contain PostgreSQL queries.
+- `style.css` contains the Streamlit styling.
