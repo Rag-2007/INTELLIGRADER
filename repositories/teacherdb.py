@@ -1,12 +1,8 @@
 import  psycopg2
-import streamlit as st
-def postgre_connect():
-    return psycopg2.connect(
-        st.secrets['databaseurl']
-    )
+from database import connect
     
 def create():
-    conn = postgre_connect()
+    conn = connect()
     cur = conn.cursor()
     cur.execute('''
         CREATE TABLE IF NOT EXISTS teacher (
@@ -21,7 +17,7 @@ def create():
 
 def add_val(id, password, dept):
     create()
-    conn = postgre_connect()
+    conn = connect()
     cur = conn.cursor()
     try:
         cur.execute('''
@@ -42,7 +38,7 @@ def add_val(id, password, dept):
 
 def search(id):
     create()
-    conn = postgre_connect()
+    conn = connect()
     cur = conn.cursor()
     cur.execute('SELECT * FROM teacher WHERE id=%s', (id,))
     result = cur.fetchone()
@@ -50,7 +46,7 @@ def search(id):
     return result
 def search_login(id,password):
     create()
-    conn = postgre_connect()
+    conn = connect()
     cur = conn.cursor()
     cur.execute('SELECT * FROM teacher WHERE id=%s and password=%s', (id,password))
     result = cur.fetchone()

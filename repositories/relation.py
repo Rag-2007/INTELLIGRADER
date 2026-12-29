@@ -1,12 +1,8 @@
-import  psycopg2
-import streamlit as st
-def postgre_connect():
-    return psycopg2.connect(
-        st.secrets['databaseurl'] 
-    )
+from database import connect
+
     
 def create_relation():
-    conn = postgre_connect()
+    conn = connect()
     curs = conn.cursor()
     curs.execute("""
         CREATE TABLE IF NOT EXISTS relation(
@@ -23,7 +19,7 @@ def create_relation():
 
 def add_relation(id, dept, roll, marks, suggest):
     create_relation()
-    conn = postgre_connect()
+    conn = connect()
     curs = conn.cursor()
     curs.execute("""
         INSERT INTO relation VALUES(%s,%s,%s,%s,%s) 
@@ -34,7 +30,7 @@ def add_relation(id, dept, roll, marks, suggest):
 
 def search_relation(roll):
     create_relation()
-    conn =postgre_connect()
+    conn = connect()
     curs = conn.cursor()
     curs.execute("""
         SELECT teacher_dept,marks,suggest FROM relation WHERE roll = %s

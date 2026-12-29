@@ -1,13 +1,6 @@
 import streamlit as st
-import teacherdb as tdb
-from pptx import Presentation
-import fitz 
-import openai
 import time
-from openai.error import ServiceUnavailableError,RateLimitError
-from googleapiclient.discovery import build
-import studentdb as sdb
-import relation
+import services
 
 with open('style.css') as f :
     st.markdown(f'''<style>{f.read()}</style>''',unsafe_allow_html=True)
@@ -57,7 +50,7 @@ if not st.session_state['islogin']:
             if not all(f.values()):
                 st.warning("Fill Completely!")
             else:
-                row=sdb.search(f['rollno'],f['password'])
+                row=services.student_login(f['rollno'],f['password'])
                 if row :
                     st.success("Logged in Sucessfully!")
                     st.session_state['islogin']=True
@@ -87,7 +80,7 @@ if not st.session_state['islogin']:
             if not all(f.values()):
                 st.warning("Fill Completely!")
             else:
-                row=tdb.search_login(f['id'],f['password'])
+                row=services.teacher_login(f['id'],f['password'])
                 if row:
                     st.success("Logged in Sucessfully!")
                     st.session_state['id']=f['id']
@@ -125,9 +118,7 @@ elif  not st.session_state['isregister']:
             elif f['password1']!=f['password2']:
                 st.error("Password Mismatch!")
             else:
-                lst = sdb.search_roll(f['rollno'])
-                if not lst :
-                    sdb.add_val(f['rollno'],f['password1'])
+                if services.register_student(f['rollno'],f['password1']):
                     st.success("Registered in Sucessfully!")
                     st.session_state['islogin']=False
                     st.session_state['isregister']=True
@@ -162,8 +153,7 @@ elif  not st.session_state['isregister']:
             elif f['password1']!=f['password2']:
                 st.error("Pasword Miss Match!")
             else:
-                if not tdb.search(f['id']):
-                    tdb.add_val(f['id'],f['password1'],f['dept'])
+                if services.register_teacher(f['id'],f['password1'],f['dept']):
                     st.success("Registered in Sucessfully!")
                     st.session_state['islogin']=False
                     st.session_state['isregister']=True
@@ -185,27 +175,7 @@ else:
             tab1,tab2= st.tabs(['Summariser','Results'])
             with tab1:
 
-                openai.api_key = st.secrets['openai_apikey1']
-                openai.api_base = st.secrets['openai_apibase']
-
-                def extract_all_text_pdf(file):
-                    pdf_bytes = file.read()
-                    doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-                    all_text = []
-                    for page in doc:
-                        text = page.get_text()
-                        if text.strip():
-                            all_text.append(text.strip())
-                    return "\n".join(all_text)
                 cont=[]
-                def extract_all_text_ppt(file):
-                    prs = Presentation(file)
-                    all_text = []
-                    for slide in prs.slides:
-                        for shape in slide.shapes:
-                            if hasattr(shape, "text") and shape.text.strip():
-                                all_text.append(shape.text.strip())
-                    return "\n".join(all_text)
 
                 st.subheader('LECTURE SUMMARISER 🤖')
                 ans = st.selectbox('Choose File Format', ['--SELECT--','PPT', 'PDF'])
@@ -213,52 +183,25 @@ else:
                 if ans == 'PPT':
                     file = st.file_uploader('UPLOAD THE PPT FILE', type=['ppt', 'pptx'])
                     if file:
-                        cont = extract_all_text_ppt(file)
-                        while True:
-                            try:
-                                response = openai.ChatCompletion.create(
-                                    model="llama-3.1-8b-instant",  
-                                    messages=[
-                                    {"role": "user", "content":'Explain the following content in a clear, structured, and coherent way.Use sub-topics and headings where appropriate.Break complex ideas into simple parts, give analogies if needed, and maintain logical flow.Avoid skipping steps in the explanation.Instructions (bold for emphasis):- Use sub-topics and headings.- Break complex ideas into simple parts.- Provide analogies where helpful.- Maintain logical flow, no skipping steps.- Output should be beginner-friendly but still thorough. Here is the content:'+cont}
-                                ]   
-                                )
-                                break
-                            except ServiceUnavailableError:
-                                st.warning("Server busy. Retrying in 2 seconds...")
-                                time.sleep(2)
-                            except RateLimitError as e:
-                                st.warning(f"Rate limit reached. Retrying in 12 seconds...")
-                                time.sleep(12)
-                            except Exception :
-                                st.warning('Token Limit Exceeded')
-                                break 
-                        st.write(response['choices'][0]['message']['content'])
+                        cont = services.extract_ppt_text(file)
+                        try:
+                            summary = services.summarize_content(
+                                cont, st.secrets['openai_apikey1'], st.secrets['openai_apibase'], st.warning
+                            )
+                            st.write(summary)
+                        except Exception:
+                            st.error('Summary failed. Check the API settings, model access, and document size.')
                 elif ans == 'PDF':
                     file = st.file_uploader('UPLOAD THE PDF FILE', type=['pdf'])
                     if file:
-                        cont = extract_all_text_pdf(file)
-                        fg = 1
-                        while True:
-                            try:
-                                response = openai.ChatCompletion.create(
-                                    model="llama-3.1-8b-instant",  
-                                    messages=[
-                                    {"role": "user", "content":'Explain the following content in a clear, structured, and coherent way.Use sub-topics and headings where appropriate.Break complex ideas into simple parts, give analogies if needed, and maintain logical flow.Avoid skipping steps in the explanation.Instructions (bold for emphasis):- Use sub-topics and headings.- Break complex ideas into simple parts.- Provide analogies where helpful.- Maintain logical flow, no skipping steps.- Output should be beginner-friendly but still thorough. Here is the content:'+cont}
-                                ]   
-                                )
-                                break
-                            except ServiceUnavailableError:
-                                st.warning("Server busy. Retrying in 2 seconds...")
-                                time.sleep(2)
-                            except RateLimitError as e:
-                                st.warning(f"Rate limit reached. Retrying in 12 seconds...")
-                                time.sleep(12)
-                            except Exception :
-                                st.warning('Toekn Limit Exceeded')
-                                fg = 0
-                                break
-                        if fg :
-                            st.write(response['choices'][0]['message']['content'])
+                        cont = services.extract_pdf_text(file)
+                        try:
+                            summary = services.summarize_content(
+                                cont, st.secrets['openai_apikey1'], st.secrets['openai_apibase'], st.warning
+                            )
+                            st.write(summary)
+                        except Exception:
+                            st.error('Summary failed. Check the API settings, model access, and document size.')
                 next=st.button('CONTENT CHAT')
                 if (ans=='--Select--' and next) or ( ans !='--Select--' and next and not file):
                     st.warning("Upload The File!")
@@ -284,7 +227,7 @@ else:
                 st.header('RESULTS AND IMPROVEMENTS 📈')
 
                 if not st.session_state['dept']: 
-                    resp = relation.search_relation(st.session_state['rollno'])
+                    resp = services.student_results(st.session_state['rollno'])
                     if resp:
                         st.session_state['dept'] = [r[0] for r in resp]
                         st.session_state['marks'] = [r[1] for r in resp]
@@ -339,57 +282,21 @@ else:
                                     st.session_state['see_yt'] = True 
 
                             if st.session_state['see_yt'] :        
-                                    API_KEY = st.secrets['youtube_apikey']
-                                    YOUTUBE_API_SERVICE_NAME = st.secrets['YOUTUBE_API_SERVICE_NAME']
-                                    YOUTUBE_API_VERSION = st.secrets['YOUTUBE_API_VERSION']
-                                    def youtube_search(query, max_results=1):
-                                        youtube = build(YOUTUBE_API_SERVICE_NAME, YOUTUBE_API_VERSION,
-                                                        developerKey=API_KEY)
-
-                                        request = youtube.search().list(
-                                            q=query,
-                                            part="id,snippet",
-                                            maxResults=max_results
-                                        )
-                                        response = request.execute()
-
-                                        results = []
-                                        for item in response["items"]:
-                                            if item["id"]["kind"] == "youtube#video":
-                                                video_id = item["id"]["videoId"]
-                                                video_url = f"https://www.youtube.com/watch?v={video_id}"
-                                                results.append((item["snippet"]["title"], video_url))
-                                        return results
-                                    openai.api_key = st.secrets['openai_apikey1']
-                                    openai.api_base = st.secrets['openai_apibase']
-                                    instructions = """
-                                        suggest a youtube search for each in incorrect question 
-                                        which should me more realtistic and not fictional ,
-                                        most importantly just give the search prompts only not anything else strictly
-                                    """
-
-                                    system_prompt = instructions + "\n\n--- PDF Content Start ---\n"+ st.session_state['suggest'][real_index]  + "\n--- PDF Content End ---"
-                                    system={'role':'system','content':system_prompt}
-                                    user={'role':'user','content':'GIVE ME SEARCH PROMPTS FOR THE RESPECTIVE INCORRECT ANSWERS . ONLY GIVE PROPMTS AND ONE SEARCH PROMPT IN ONE LINE'}
-                                    messaged = [system,user]
-                                    while True:
-                                        try:
-                                            response = openai.ChatCompletion.create(
-                                                model="llama-3.1-8b-instant",
-                                                messages=messaged,
-                                            )
-                                            break
-                                        except ServiceUnavailableError:
-                                            st.warning("Server busy. Retrying in 2 seconds...")
-                                            time.sleep(2)
-                                        except RateLimitError as e:
-                                            st.warning(f"Rate limit reached. Retrying in 12 seconds...")
-                                            time.sleep(12)                                             
-                                    reply = response['choices'][0]['message']['content']
+                                    reply = services.youtube_search_prompt(
+                                        st.session_state['suggest'][real_index],
+                                        st.secrets['openai_apikey1'],
+                                        st.secrets['openai_apibase'],
+                                        st.warning,
+                                    )
                                     st.session_state['query'] =reply
                                     query=st.session_state['query']
                                     if query.strip():
-                                        results = youtube_search(query, max_results=5)
+                                        results = services.search_youtube(
+                                            query,
+                                            st.secrets['youtube_apikey'],
+                                            st.secrets['YOUTUBE_API_SERVICE_NAME'],
+                                            st.secrets['YOUTUBE_API_VERSION'],
+                                        )
                                         if results:
                                             st.subheader("Search Results:")
                                             for title, url in results:
@@ -408,8 +315,6 @@ else:
                         
         elif not st.session_state['chatbot']:
 
-            openai.api_key = st.secrets['openai_apikey1']
-            openai.api_base = st.secrets['openai_apibase']
             instructions = """
             You are an AI assistant with two modes:
             1. *Factual mode* – When the question is about the provided PDF, answer using its content first.
@@ -451,23 +356,14 @@ else:
             if prompt:
                 st.session_state['messages'].append({"role": "user", "content": prompt})
 
-                while True:
-                    try:
-                        response = openai.ChatCompletion.create(
-                            model="llama-3.1-8b-instant",
-                            messages=st.session_state['messages'],
-                            temperature=temperature,
-                            max_tokens=max_tokens
-                        )
-                        break
-                    except ServiceUnavailableError:
-                        st.warning("Server busy. Retrying in 2 seconds...")
-                        time.sleep(2)
-                    except RateLimitError as e:
-                        st.warning(f"Rate limit reached. Retrying in 12 seconds...")
-                        time.sleep(12)
-                        
-                reply = response['choices'][0]['message']['content']
+                reply = services.chat_about_content(
+                    st.session_state['messages'],
+                    st.secrets['openai_apikey1'],
+                    st.secrets['openai_apibase'],
+                    temperature,
+                    max_tokens,
+                    st.warning,
+                )
                 st.session_state['messages'].append({"role": "assistant", "content": reply})
                 for message in st.session_state['messages'][-2:]:
                     with st.chat_message(message['role']):
@@ -476,16 +372,6 @@ else:
 
                 
     elif st.session_state['Teacher']:
-        def extract_all_text_pdf(file):
-            pdf_bytes = file.read()
-            doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-            all_text = []
-            for page in doc:
-                text = page.get_text()
-                if text.strip():
-                    all_text.append(text.strip())
-            return "\n".join(all_text)
-
         if 'submit1' not in st.session_state :
             st.session_state['submit1'] = False 
 
@@ -494,7 +380,7 @@ else:
 
         st.header('STUDENT EVALUATOR 👨‍🏫')
 
-        rolls = sdb.fetch_rolls()
+        rolls = services.student_rolls()
         dept = st.session_state['dept']
         print(dept)
         roll= None
@@ -523,39 +409,19 @@ else:
                         st.warning('Please Upload Both Files')
                         st.session_state['submit2'] = False 
                     else :
-                        paper = extract_all_text_pdf(script)
-                        answer = extract_all_text_pdf(key)
-                        system_prompt = f"""MAIN NOTE -> THE TEXT IS PARASED FROM IMAGE SO IT WILL BE DISTORTED USE YOUR WHOLE TALENT TO UNDERSTAND IT
-                                            You are an evaluation assistant for student papers and experienced about 20 years in {dept}.
-                                            if the subject is maths and if person solved wrong then give how to solve it correctly also
-                                            Assgin marks correctly dont give randomly take a serious note on it
-                                            When given the student's answers and the correct answer sheet, your job is to evaluate and return the result in the exact format below:
-                                            Format Rules (must follow exactly):
-                                            1. First line: Write the total marks scored by the student out of 100 if not mentioned , else what is mentioned in the evaluvation script is considered . in the format:
-                                            Marks: <score>/Total Marks
-                                            2. Second and third lines: Leave completely empty.
-                                            3. From the fourth line onward: For each question, provide a short, constructive suggestion describing where the student should improve and any mistakes they made. Mention the question number first.
-                                            - Example: Q1: You missed mentioning the key formula; revise the derivation steps.
-                                            - Keep feedback clear and specific to that question.
-                                            4. Do not include any explanations about your reasoning, only return the evaluation in the required format.
-                                            5. Use concise and professional language.
-                                            6. If the student did not answer a question, still include a suggestion for that question (e.g., "Q5: No answer provided, revise topic XYZ").Always follow this structure exactly."""
-                        messaged = [{'role':'system','content':system_prompt},
-                                    {'role':'user','content':f"Student Script:\n{paper}\n\nAnswer Sheet:\n{answer}"}]
-                        openai.api_key = st.secrets['openai_apikey2']
-                        openai.api_base = st.secrets['openai_apibase']
-                        response = openai.ChatCompletion.create(
-                        model="llama-3.1-8b-instant",  
-                        messages = messaged
-                        )      
-                        ans = response['choices'][0]['message']['content']
+                        paper = services.extract_pdf_text(script)
+                        answer = services.extract_pdf_text(key)
+                        ans = services.evaluate_paper(
+                            paper,
+                            dept,
+                            st.secrets['openai_apikey2'],
+                            st.secrets['openai_apibase'],
+                            answer,
+                        )
                         st.text(ans)
-                        marks = ans.split('\n')[0]
-                        sug = ans.split('\n')[1:]                      
-                        l = ''
-                        for s in sug :
-                            l += s
-                        relation.add_relation(st.session_state['id'],st.session_state['dept'],roll,marks,l)
+                        services.save_grade_response(
+                            st.session_state['id'], st.session_state['dept'], roll, ans
+                        )
 
 
             elif ans == "Student-Paper":
@@ -568,38 +434,17 @@ else:
                     if not script:
                         st.warning('⚠ Please upload the student paper')
                     else:
-                        paper = extract_all_text_pdf(script)
-                        system_prompt = f"""MAIN NOTE -> THE TEXT IS PARASED FROM IMAGE SO IT WILL BE DISTORTED USE YOUR WHOLE TALENT TO UNDERSTAND IT
-                                            You are an evaluation assistant for student papers and experienced about 20 years in {dept}.
-                                            Assgin marks correctly dont give randomly take a serious note on it
-                                            if the subject is maths and if person solved wrong then give how to solve it correctly also see every single and single and single step clearly all numbers 
-                                            When given the student's answers,your job is to evaluate and return the result in the exact format below:
-                                            Format Rules (must follow exactly):
-                                            1. First line: Write the total marks scored by the student out of 100 if not mentioned , else what is mentioned in the evaluvation script is considered . in the format:
-                                            Marks: <score>/Total Marks . IMPORTANT FOLLOW THIS
-                                            2. Second and third lines: Leave completely empty.
-                                            3. From the fourth line onward: For each question, provide a short, constructive suggestion describing where the student should improve and any mistakes they made. Mention the question number first.
-                                            - Example: Q1: You missed mentioning the key formula; revise the derivation steps.
-                                            - Keep feedback clear and specific to that question.
-                                            4. Do not include any explanations about your reasoning, only return the evaluation in the required format.
-                                            5. Use concise and professional language.
-                                            6. If the student did not answer a question, still include a suggestion for that question (e.g., "Q5: No answer provided, revise topic XYZ").Always follow this structure exactly."""
-                        messaged = [{'role':'system','content':system_prompt},
-                                    {'role':'user','content':f"Student Script:\n\n{paper}\n"}]
-                        openai.api_key = st.secrets['openai_apikey2']
-                        openai.api_base = st.secrets['openai_apibase']
-                        response = openai.ChatCompletion.create(
-                        model="llama-3.1-8b-instant",  
-                        messages = messaged
-                        )      
-                        ans = response['choices'][0]['message']['content']
+                        paper = services.extract_pdf_text(script)
+                        ans = services.evaluate_paper(
+                            paper,
+                            dept,
+                            st.secrets['openai_apikey2'],
+                            st.secrets['openai_apibase'],
+                        )
                         st.text(ans)
-                        marks = ans.split('\n')[0]
-                        sug = ans.split('\n')[1:]
-                        l = ''
-                        for s in sug :
-                            l += s
-                        relation.add_relation(st.session_state['id'],st.session_state['dept'],roll,marks,l)
+                        services.save_grade_response(
+                            st.session_state['id'], st.session_state['dept'], roll, ans
+                        )
         if st.button('Logout'):
             logout() 
             st.rerun()
